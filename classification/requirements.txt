@@ -1,0 +1,4 @@
+# Tested with Python 3.14.4, pandas 2.3.3, scikit-learn 1.9.1, numpy 2.5.5, pytest 9.2.0
+pandas>=2.2,<3
+scikit-learn>=1.5
+pytest>=8

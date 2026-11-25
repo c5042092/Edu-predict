@@ -1,0 +1,165 @@
+# Classification: week-4 pass/fail prediction (OULAD)
+
+Part of the group project *Early Prediction and Explanation of Student
+Pass/Fail Outcomes Using OULAD*. This folder predicts at the **end of week 4**,
+from VLE (virtual learning environment) activity only, whether a student
+will fail a module. It compares a dummy baseline, logistic regression and a
+random forest.
+
+## 1. Setup (Windows PowerShell, run from the repository root)
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r classification\requirements.txt
+```
+
+> Python 3.14 with pandas 2.x was used. On this laptop, Windows Smart App
+> Control blocked a pandas 3 DLL under Python 3.15. If you see
+> `DLL load failed ... Application Control policy has blocked this file`,
+> use Python 3.14 as shown above.
+
+## 2. Get the data (never committed)
+
+Dataset: Open University Learning Analytics Dataset (OULAD), Kuzilek, Hlosta
+and Zdrahal (2017). UCI Machine Learning Repository,
+<https://doi.org/10.24432/C5KK69>. Licence: CC BY 4.0.
+
+1. Download `open+university+learning+analytics+dataset.zip` (about 45 MB)
+   from <https://archive.ics.uci.edu/dataset/349/open+university+learning+analytics+dataset>.
+2. Extract it so the CSVs sit directly in `data\oulad\`:
+
+```powershell
+Expand-Archive -Path "$HOME\Downloads\open+university+learning+analytics+dataset.zip" -DestinationPath data\oulad -Force
+Get-ChildItem data\oulad   # must list studentInfo.csv, studentRegistration.csv, studentVle.csv
+```
+
+`data/` and `classification/outputs/` are in `.gitignore`. Do not commit
+CSVs or anything generated from them.
+
+## 3. Run
+
+```powershell
+.\.venv\Scripts\python.exe -m classification.pipeline
+```
+
+This builds the features, splits by student, trains and selects a model,
+evaluates it once on the test set, and prints a demo prediction for one
+held-out student. It takes under a minute. It saves the following to
+`classification\outputs\` (git-ignored):
+
+| File | Contents |
+|---|---|
+| `model.joblib` | fitted pipeline, threshold, feature column order |
+| `metrics.json` | counts, split fingerprint, all metrics, demo |
+| `week4_features.csv` | the feature table (contains dataset IDs: keep local) |
+
+Use `--data-dir PATH` if your CSVs live elsewhere. If a file or column is
+missing, the program prints which one and exits with code 2.
+
+Run the tests (no real data needed):
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest classification\tests -v
+```
+
+## 4. Method
+
+**Prediction point.** OULAD dates are days relative to the module start
+(day 0; negative days are before the start). Week 1 is days 0–6, so week 4
+is days 21–27. **Cutoff: `date <= 27` is used, `date >= 28` is ignored.**
+Clicks made before the start (negative days) are included because they
+happened before the cutoff. See `CUTOFF_DAY` in `features.py`.
+
+**Who is included (eligibility at the cutoff).** An enrolment is kept if
+`date_registration <= 27` and the student had not unregistered on or before
+day 27 (`date_unregistration` is missing or `> 27`). A later unregistration
+date is only used to answer "were they still registered on day 27?", which
+the university knew on that day. 45 enrolments with no registration date are
+dropped.
+
+**Join keys.** One row is one *enrolment*: `id_student` + `code_module` +
+`code_presentation`. A student can take several modules or retake one, so
+`id_student` alone is not unique. All joins use all three keys.
+
+**Zero-click students.** Eligible students with no VLE activity by day 27
+are kept with all features set to 0 (left join, then fill with 0).
+
+**Labels.** `Pass` and `Distinction` map to 0 (pass) and `Fail` maps to 1
+(fail). `Withdrawn` is not a binary label. Those rows are counted
+separately, and the report shows how many the model would have flagged.
+
+> **Conditional evaluation.** Students who withdraw *after* the cutoff are
+> left out of training and of the pass/fail metrics. The metrics therefore
+> answer: *"among students who go on to complete the module, how well do we
+> separate fails from passes?"* In practice, at week 4 the university cannot
+> know who will later withdraw. A live system would also score those
+> students, so real-world precision would differ.
+
+**Split.** The split is 60/20/20 train/validation/test by student, using
+`GroupShuffleSplit` grouped on `id_student`, seed 42. Every row of a
+student, withdrawn rows included, lands on one side. Preprocessing (log and
+scaling) is fitted inside each pipeline on training data only. Each model's
+alert threshold is the value that maximises fail-class F1 on validation.
+The model is chosen by validation average precision. The test set is used
+once, at the end.
+
+**Models.** `DummyClassifier(prior)`; `LogisticRegression` on
+`log1p`-scaled features; `RandomForestClassifier(300 trees,
+min_samples_leaf=20)`. Both real models use `class_weight="balanced"`.
+
+**Metrics.** These are for the fail class: precision, recall, F1, average
+precision (AP) and the confusion matrix. AP for a random ranking equals the
+fail rate (about 0.31), which is what the dummy model scores.
+
+**What errors mean for a support team.**
+- *Missed failure* (actual fail, predicted pass): a student who needed help
+  gets no contact. Usually the costlier error, because the student may fail
+  without intervention.
+- *False alert* (actual pass, predicted fail): an adviser spends time on a
+  student who would have passed. The student may find the contact
+  unnecessary or worrying. Too many of these erode trust in the alerts.
+- The threshold controls this trade-off. Lowering it catches more failures
+  and raises more false alerts.
+
+## 5. Data interface for teammates
+
+Defined in `classification/features.py`:
+
+| Role | Columns | Use |
+|---|---|---|
+| Identifiers | `id_student`, `code_module`, `code_presentation` | joining only, **never model inputs** |
+| Model features (`FEATURE_COLUMNS`) | `total_clicks`, `active_days`, `distinct_resources`, `pre_start_clicks`, `clicks_week_1` … `clicks_week_4` | all from VLE activity dated day ≤ 27 |
+| Outcome (reporting) | `final_result` | Pass / Distinction / Fail / Withdrawn |
+| Label (`LABEL_COLUMN`) | `is_fail` | 1 = Fail, 0 = Pass/Distinction, empty for Withdrawn |
+
+**Clustering**: reuse the same pre-cutoff engagement features:
+
+```python
+from classification.data import load_oulad_tables
+from classification.features import build_feature_table, FEATURE_COLUMNS
+table = build_feature_table(load_oulad_tables())   # includes Withdrawn rows
+X = table[FEATURE_COLUMNS]
+```
+
+**Explainable AI (SHAP)**: load the saved bundle after running the pipeline:
+
+```python
+import joblib
+bundle = joblib.load("classification/outputs/model.joblib")
+pipeline = bundle["pipeline"]                      # steps: "preprocess", "model"
+model = pipeline.named_steps["model"]
+X_transformed = pipeline.named_steps["preprocess"].transform(table[bundle["feature_columns"]])
+# e.g. shap.LinearExplainer(model, X_transformed) for logistic regression,
+#      shap.TreeExplainer(model) for a random forest
+```
+
+## 6. Files
+
+| File | Purpose |
+|---|---|
+| `data.py` | load CSVs, check required columns, clear error messages |
+| `features.py` | cutoff, eligibility, labels, VLE features (group data interface) |
+| `model.py` | grouped split, three models, threshold choice, metrics |
+| `pipeline.py` | the one command: runs everything, saves outputs, prints demo |
+| `tests/` | cutoff boundary, join keys, zero clicks, labels, split overlap, errors |
+| `test_report.md` | commands run and observed results |
