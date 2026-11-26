@@ -143,7 +143,30 @@ Model on test:    fail precision 0.433, recall 0.709, F1 0.538, AP 0.527
 | First data check crashed: `'<=' not supported between 'str' and 'int'`, because OULAD codes missing values as `?` | `read_oulad_csv` uses `na_values="?"`, and a test covers it. |
 | `FutureWarning` about fillna downcasting in a test with an empty VLE table | Cast to float before `fillna(0)`. The warning is gone and the real-data output is unchanged. |
 
-## 6. Limitations
+## 6. Output formatting update (2026-11-26)
+
+The terminal output was reorganised into five numbered sections built by
+`classification/report.py`, and a Markdown copy is written to
+`reports/week4_results.md`. Only presentation changed.
+
+- 8 tests were added in `classification/tests/test_report.py` for number
+  formatting, table alignment, the TOTAL row, Fail %, confusion-matrix totals,
+  the "What this means" lines, the selected-model marker, ASCII output and
+  the 100-character width.
+- `python -m pytest classification/tests -v` (with `.venv` activated):
+  20 passed (the 12 original tests and the 8 new ones).
+- `.\.venv\Scripts\python.exe -m classification.pipeline`: exit 0, nothing on stderr.
+- `metrics.json` is byte-identical to the original run, and the split
+  fingerprint is still `4fcca3186fd6c62b`.
+- Every console line is ASCII and at most 100 characters wide.
+- **Demo "stopping" report.** The previous demo section did not crash. A
+  redirected run gave exit 0, empty stderr, and every demo line printed. Its
+  `Engagement:` line was a single 190-character dict, wider than a typical
+  terminal pane, so the lines after it could wrap or scroll out of view. The
+  new demo card shows engagement as one short line and keeps every line
+  within 100 characters.
+
+## 7. Limitations
 
 - Metrics are **conditional on completion**: students who withdrew after
   the cutoff are excluded from training and from the pass/fail metrics.

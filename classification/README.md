@@ -53,6 +53,10 @@ held-out student. It takes under a minute. It saves the following to
 | `metrics.json` | counts, split fingerprint, all metrics, demo |
 | `week4_features.csv` | the feature table (contains dataset IDs: keep local) |
 
+It also writes `reports\week4_results.md`, which holds the same five result
+tables as Markdown for pasting into the thesis. It contains totals only, no
+student IDs. The terminal report is formatted in `classification/report.py`.
+
 Use `--data-dir PATH` if your CSVs live elsewhere. If a file or column is
 missing, the program prints which one and exits with code 2.
 

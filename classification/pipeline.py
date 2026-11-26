@@ -3,7 +3,8 @@
     .\\.venv\\Scripts\\python.exe -m classification.pipeline
 
 Steps: load CSVs -> build week-4 features -> split by student -> train three
-models -> pick one on validation -> evaluate once on test -> save -> demo.
+models -> pick one on validation -> evaluate once on test -> save -> report.
+The printed report is built in report.py; this file only computes results.
 """
 
 import argparse
@@ -22,8 +23,10 @@ from classification.features import (
 from classification.model import (
     RANDOM_SEED, evaluate_on_test, fail_risk, split_by_student, train_and_select,
 )
+from classification.report import print_report, write_markdown_report
 
 DEFAULT_OUTPUT_DIR = Path("classification") / "outputs"
+DEFAULT_REPORT_PATH = Path("reports") / "week4_results.md"
 
 
 def outcome_counts(rows):
@@ -135,59 +138,14 @@ def save_outputs(output_dir, best_name, best, summary, feature_table):
     feature_table.to_csv(output_dir / "week4_features.csv", index=False)
 
 
-def print_summary(summary):
-    """Human-readable console report."""
-    s = summary
-    print(f"\nPrediction point: end of week {s['prediction_week']} "
-          f"(VLE activity dated day <= {s['cutoff_day_inclusive']})")
-    e = s["eligible_at_cutoff"]
-    print(f"Eligible enrolments at cutoff: {e['rows']} rows, {e['students']} students "
-          f"({s['zero_click_eligible_rows']} with zero clicks)")
-    print(f"\nSplit (seed {s['seed']}, grouped by student)   fingerprint {s['split_fingerprint']}")
-    for name, c in s["split_counts"].items():
-        b = c["binary"]
-        print(f"  {name:<10} {b['rows']:>6} rows {b['students']:>6} students | "
-              f"Pass {b.get('Pass', 0):>5} Distinction {b.get('Distinction', 0):>4} "
-              f"Fail {b.get('Fail', 0):>5} | Withdrawn (reported separately) {c['withdrawn_rows']:>5}")
-
-    print("\nModel comparison (fail class; threshold chosen on validation)")
-    print(f"  {'model':<20} {'split':<11} {'thresh':>6} {'prec':>6} {'recall':>6} {'F1':>6} {'AP':>6}")
-    for name, m in s["models"].items():
-        for split in ("validation", "test"):
-            r = m[split]
-            print(f"  {name:<20} {split:<11} {r['threshold']:>6.3f} {r['fail_precision']:>6.3f} "
-                  f"{r['fail_recall']:>6.3f} {r['fail_f1']:>6.3f} {r['fail_average_precision']:>6.3f}")
-
-    best = s["models"][s["selected_model"]]["test"]
-    cm = best["confusion_matrix"]
-    print(f"\nSelected on validation AP: {s['selected_model']}. Held-out TEST confusion matrix:")
-    print(f"                 predicted pass  predicted fail")
-    print(f"  actual pass    {cm['true_pass_predicted_pass']:>14}  {cm['true_pass_predicted_fail']:>14}  (false alerts)")
-    print(f"  actual fail    {cm['true_fail_predicted_pass']:>14}  {cm['true_fail_predicted_fail']:>14}")
-    print(f"                 (missed failures)")
-    w = s["test_withdrawn_flagged_by_selected_model"]
-    if w:
-        print(f"  Later-withdrawn test enrolments flagged as at risk: "
-              f"{w['flagged_as_fail']}/{w['rows']} ({w['share_flagged']:.1%})")
-
-    d = s["demo"]
-    print("\n--- Demo: one held-out student ---")
-    print(f"  Demo ID:          {d['demo_id']}  ({d['module']})")
-    print(f"  Prediction made:  {d['prediction_made_at']}")
-    print(f"  Engagement:       {d['features']}")
-    print(f"  Risk score:       {d['risk_score']:.3f}  (alert if >= {d['threshold']:.3f})")
-    print(f"  Predicted:        {d['predicted_outcome']}")
-    print(f"  Actual:           {d['actual_outcome']}")
-    print(f"  Model on test:    fail precision {best['fail_precision']:.3f}, "
-          f"recall {best['fail_recall']:.3f}, F1 {best['fail_f1']:.3f}, AP {best['fail_average_precision']:.3f}")
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Week-4 OULAD pass/fail classifier")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR,
                         help="folder containing the extracted OULAD CSVs (default: data/oulad)")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
                         help="where to save model.joblib and metrics.json")
+    parser.add_argument("--report-path", type=Path, default=DEFAULT_REPORT_PATH,
+                        help="Markdown copy of the result tables (default: reports/week4_results.md)")
     args = parser.parse_args(argv)
 
     try:
@@ -195,8 +153,10 @@ def main(argv=None):
     except OuladDataError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
-    print_summary(summary)
+    print_report(summary)
+    report_path = write_markdown_report(summary, args.report_path)
     print(f"\nSaved model and metrics to {args.output_dir}")
+    print(f"Saved Markdown tables to {report_path}")
     return 0
 
 
