@@ -8,7 +8,7 @@ import pandas as pd
 
 from classification.features import (
     CUTOFF_DAY, FEATURE_COLUMNS, LABEL_COLUMN, binary_rows, build_feature_table,
-    eligible_enrolments, vle_features, withdrawn_rows,
+    eligible_enrolments, withdrawn_rows,
 )
 
 
@@ -67,8 +67,12 @@ def test_join_uses_student_module_and_presentation():
     # leak between those enrolments.
     tables = make_tables(
         [(1, "AAA", "2013J", "Fail"), (1, "AAA", "2014J", "Pass"), (1, "BBB", "2013J", "Pass")],
-        [(1, "AAA", "2013J", 0, np.nan), (1, "AAA", "2014J", 0, np.nan), (1, "BBB", "2013J", 0, np.nan)],
-        [(1, "AAA", "2013J", 1, 1, 3), (1, "AAA", "2014J", 2, 1, 30), (1, "BBB", "2013J", 3, 1, 300)],
+        [(1, "AAA", "2013J", 0, np.nan),
+         (1, "AAA", "2014J", 0, np.nan),
+         (1, "BBB", "2013J", 0, np.nan)],
+        [(1, "AAA", "2013J", 1, 1, 3),
+         (1, "AAA", "2014J", 2, 1, 30),
+         (1, "BBB", "2013J", 3, 1, 300)],
     )
     table = build_feature_table(tables).set_index(["code_module", "code_presentation"])
     assert table.loc[("AAA", "2013J"), "total_clicks"] == 3

@@ -105,12 +105,14 @@ def run_pipeline(data_dir=DEFAULT_DATA_DIR, output_dir=DEFAULT_OUTPUT_DIR, seed=
         "eligible_at_cutoff": outcome_counts(feature_table),
         "zero_click_eligible_rows": int((feature_table["total_clicks"] == 0).sum()),
         "split_counts": {
-            name: {"binary": outcome_counts(splits[name]), "withdrawn_rows": int(len(withdrawn[name]))}
+            name: {"binary": outcome_counts(splits[name]),
+                   "withdrawn_rows": int(len(withdrawn[name]))}
             for name in splits
         },
         "split_fingerprint": split_fingerprint(splits),
         "selected_model": best_name,
-        "models": {n: {"validation": r["validation"], "test": r["test"]} for n, r in results.items()},
+        "models": {name: {"validation": r["validation"], "test": r["test"]}
+                   for name, r in results.items()},
         "test_withdrawn_flagged_by_selected_model": withdrawn_flag_rate(
             best["pipeline"], best["threshold"], withdrawn["test"]),
         "demo": demo_example(best["pipeline"], best["threshold"], splits["test"], seed),
@@ -145,7 +147,8 @@ def main(argv=None):
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
                         help="where to save model.joblib and metrics.json")
     parser.add_argument("--report-path", type=Path, default=DEFAULT_REPORT_PATH,
-                        help="Markdown copy of the result tables (default: reports/week4_results.md)")
+                        help="Markdown copy of the result tables "
+                             "(default: reports/week4_results.md)")
     args = parser.parse_args(argv)
 
     try:

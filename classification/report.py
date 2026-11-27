@@ -198,10 +198,12 @@ def confusion_section(s):
         f"{fmt_int(false_alarms)} of {fmt_int(passed_total)} students who passed were flagged "
         f"anyway (false alarm {fmt_pct(share(false_alarms, passed_total))})",
     ]
+    selected = s["selected_model"]
+    threshold = s["models"][selected]["test"]["threshold"]
     blocks = [
         ("table", ("", "Flagged at risk", "Not flagged", "Total"), rows, "lrrr"),
-        ("note", f"Selected model: {MODEL_NAMES.get(s['selected_model'], s['selected_model'])}, "
-                 f"threshold {fmt_threshold(s['models'][s['selected_model']]['test']['threshold'])}."),
+        ("note", f"Selected model: {MODEL_NAMES.get(selected, selected)}, "
+                 f"threshold {fmt_threshold(threshold)}."),
         ("subheading", "What this means"),
         ("bullets", meaning),
     ]
