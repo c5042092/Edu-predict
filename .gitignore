@@ -1,1 +1,15 @@
+# --- Data: never commit OULAD CSVs or anything derived from student records ---
+data/
+*.csv
+*.zip
+
+# --- Generated outputs (trained models, metrics, feature tables) ---
+classification/outputs/
+*.joblib
+
+# --- Python environment and caches ---
 .venv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
