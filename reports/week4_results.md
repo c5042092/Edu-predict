@@ -9,11 +9,11 @@
 | Unique students | 24,835 |
 | Enrolments with zero clicks | 915 (3.3% of enrolments) |
 
-*An enrolment is one student on one module; students still registered on day 27 are eligible.*
+*An enrolment is one student on one module presentation. It is eligible if the student was still registered on day 27.*
 
 ## 2. DATA SPLIT
 
-| Split | Rows | Students | Pass | Distinction | Fail | Fail % | Withdrawn (excluded) |
+| Split | Enrolments | Students | Pass | Distinction | Fail | Fail % | Withdrawn (excluded) |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | Train | 13,406 | 12,619 | 7,400 | 1,818 | 4,188 | 31.2% | 3,136 |
 | Validation | 4,525 | 4,259 | 2,474 | 604 | 1,447 | 32.0% | 968 |
@@ -22,11 +22,11 @@
 
 Random seed: 42    Split fingerprint: 4fcca3186fd6c62b
 
-*Students are split as whole units, so no student appears in more than one split. Withdrawn students are not used as labels.*
+*Records are grouped by student, so the same student cannot appear in more than one split. Predictions and metrics are calculated per enrolment. Withdrawn enrolments are not used as labels.*
 
-## 3. MODEL COMPARISON (fail class)
+## 3. MODEL COMPARISON (Fail class)
 
-### Validation set
+### Validation set (used to set thresholds and select the model)
 
 | Model | Threshold | Precision | Recall | F1 | AP |  |
 |:---|---:|---:|---:|---:|---:|:---|
@@ -34,7 +34,7 @@ Random seed: 42    Split fingerprint: 4fcca3186fd6c62b
 | Logistic regression | 0.450 | 45.3% | 70.6% | 55.2% | 55.0% | <- selected |
 | Random forest | 0.434 | 44.6% | 73.7% | 55.5% | 54.9% |  |
 
-### Test set (held out)
+### Held-out test set (all three models)
 
 | Model | Threshold | Precision | Recall | F1 | AP |
 |:---|---:|---:|---:|---:|---:|
@@ -42,32 +42,31 @@ Random seed: 42    Split fingerprint: 4fcca3186fd6c62b
 | Logistic regression | 0.450 | 43.3% | 70.9% | 53.8% | 52.7% |
 | Random forest | 0.434 | 43.0% | 72.8% | 54.1% | 53.3% |
 
-- **Precision** = of students flagged, how many really failed
-- **Recall** = of students who failed, how many were flagged
-- **AP** = overall ranking quality; baseline equals the fail rate
+- **Precision** = of the flagged enrolments, the share that ended in Fail
+- **Recall** = of the enrolments that ended in Fail, the share flagged
+- **AP** = average precision: overall ranking quality; the baseline equals the Fail rate
 
-*Model chosen on validation AP; test results are reported, not used for choosing.*
+*Alert thresholds and model selection were fixed on the validation set before the models were evaluated on the held-out test set. Logistic regression is the selected model and primary result because it had the highest validation AP. The random forest's slightly higher test AP is a comparison result and does not change the validation-based selection.*
 
-## 4. TEST SET CONFUSION MATRIX (selected model)
+## 4. HELD-OUT TEST SET CONFUSION MATRIX (selected model)
 
 |  | Flagged at risk | Not flagged | Total |
 |:---|---:|---:|---:|
-| Actually failed | 990 | 407 | 1,397 |
-| Actually passed | 1,295 | 1,787 | 3,082 |
+| Ended in Fail | 990 | 407 | 1,397 |
+| Ended in Pass or Distinction | 1,295 | 1,787 | 3,082 |
 | Total | 2,285 | 2,194 | 4,479 |
 
-*Selected model: Logistic regression, threshold 0.450.*
+*Counts are enrolments in the held-out labelled test set. Selected model: Logistic regression, threshold 0.450.*
 
 ### What this means
 
-- Caught 990 of 1,397 students who failed (recall 70.9%)
-- Missed 407 students who failed (29.1%)
-- 43.3% of flagged students really failed (precision); about 1 in 2.3 flags is a true case
-- 1,295 of 3,082 students who passed were flagged anyway (false alarm 42.0%)
+- Of the 1,397 enrolments that ended in Fail, 990 were flagged and 407 were missed (recall 70.9%)
+- 990 of the 2,285 flagged enrolments ended in Fail (precision 43.3%)
+- Of the 3,082 enrolments that ended in Pass or Distinction, 1,295 were flagged (false-positive rate 42.0%)
 
-Later-withdrawn students flagged as at risk: 628 of 1,014 (61.9%) - the model was not trained on withdrawals.
+*Later withdrawals (descriptive only): the model flagged 628 of 1,014 test enrolments that later ended in withdrawal (61.9%). Withdrawals are excluded from the labelled evaluation; 61.9% is the share flagged in that cohort.*
 
-## 5. DEMO STUDENT (held-out test set)
+## 5. DEMO ENROLMENT (held-out test set)
 
 | Field | Value |
 |:---|:---|

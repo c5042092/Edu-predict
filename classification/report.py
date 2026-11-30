@@ -99,8 +99,8 @@ def setup_section(s):
         "title": "1. PREDICTION SETUP",
         "blocks": [
             ("table", ("Item", "Value"), rows, "ll"),
-            ("note", "An enrolment is one student on one module; students still "
-                     "registered on day 27 are eligible."),
+            ("note", "An enrolment is one student on one module presentation. It is "
+                     "eligible if the student was still registered on day 27."),
         ],
     }
 
@@ -123,15 +123,17 @@ def split_section(s):
     # Students can be summed because each student is in exactly one split.
     table_rows.append(split_row("TOTAL", *totals))
 
-    headers = ("Split", "Rows", "Students", "Pass", "Distinction", "Fail", "Fail %",
+    # "Students" counts unique students; every other count is enrolments.
+    headers = ("Split", "Enrolments", "Students", "Pass", "Distinction", "Fail", "Fail %",
                "Withdrawn (excluded)")
     return {
         "title": "2. DATA SPLIT",
         "blocks": [
             ("table", headers, table_rows, "lrrrrrrr"),
             ("text", f"Random seed: {s['seed']}    Split fingerprint: {s['split_fingerprint']}"),
-            ("note", "Students are split as whole units, so no student appears in more "
-                     "than one split. Withdrawn students are not used as labels."),
+            ("note", "Records are grouped by student, so the same student cannot appear in "
+                     "more than one split. Predictions and metrics are calculated per "
+                     "enrolment. Withdrawn enrolments are not used as labels."),
         ],
     }
 
@@ -149,22 +151,40 @@ def metrics_rows(s, split, mark_selected):
     return rows
 
 
+def selection_note(s):
+    """Explain the evaluation order, using the names and AP values in the summary."""
+    selected = s["selected_model"]
+    name = MODEL_NAMES.get(selected, selected)
+    text = (f"Alert thresholds and model selection were fixed on the validation set "
+            f"before the models were evaluated on the held-out test set. {name} is the "
+            f"selected model and primary result because it had the highest validation AP.")
+    # If another model scored a higher test AP, say plainly that this does not
+    # change the choice (choosing on test results would leak test information).
+    test_ap = {key: r["test"]["fail_average_precision"] for key, r in s["models"].items()}
+    best_test = max(test_ap, key=test_ap.get)
+    if best_test != selected:
+        text += (f" The {MODEL_NAMES.get(best_test, best_test).lower()}'s slightly higher "
+                 f"test AP is a comparison result and does not change the "
+                 f"validation-based selection.")
+    return text
+
+
 def comparison_section(s):
     headers = ["Model", "Threshold", "Precision", "Recall", "F1", "AP"]
     return {
-        "title": "3. MODEL COMPARISON (fail class)",
+        "title": "3. MODEL COMPARISON (Fail class)",
         "blocks": [
-            ("subheading", "Validation set"),
+            ("subheading", "Validation set (used to set thresholds and select the model)"),
             ("table", headers + [""], metrics_rows(s, "validation", True), "lrrrrrl"),
-            ("subheading", "Test set (held out)"),
+            ("subheading", "Held-out test set (all three models)"),
             ("table", headers, metrics_rows(s, "test", False), "lrrrrr"),
             ("legend", [
-                ("Precision", "of students flagged, how many really failed"),
-                ("Recall", "of students who failed, how many were flagged"),
-                ("AP", "overall ranking quality; baseline equals the fail rate"),
+                ("Precision", "of the flagged enrolments, the share that ended in Fail"),
+                ("Recall", "of the enrolments that ended in Fail, the share flagged"),
+                ("AP", "average precision: overall ranking quality; the baseline equals "
+                       "the Fail rate"),
             ]),
-            ("note", "Model chosen on validation AP; test results are reported, "
-                     "not used for choosing."),
+            ("note", selection_note(s)),
         ],
     }
 
@@ -182,38 +202,44 @@ def confusion_section(s):
     not_flagged_total = missed + correct_pass
     precision = share(caught, flagged_total)
 
+    # Every count here is an enrolment in the held-out labelled test set.
     rows = [
-        ("Actually failed", fmt_int(caught), fmt_int(missed), fmt_int(failed_total)),
-        ("Actually passed", fmt_int(false_alarms), fmt_int(correct_pass), fmt_int(passed_total)),
+        ("Ended in Fail", fmt_int(caught), fmt_int(missed), fmt_int(failed_total)),
+        ("Ended in Pass or Distinction", fmt_int(false_alarms), fmt_int(correct_pass),
+         fmt_int(passed_total)),
         ("Total", fmt_int(flagged_total), fmt_int(not_flagged_total),
          fmt_int(failed_total + passed_total)),
     ]
-    flags_per_true_case = f"{1 / precision:.1f}" if precision else "n/a"
     meaning = [
-        f"Caught {fmt_int(caught)} of {fmt_int(failed_total)} students who failed "
+        f"Of the {fmt_int(failed_total)} enrolments that ended in Fail, {fmt_int(caught)} "
+        f"were flagged and {fmt_int(missed)} were missed "
         f"(recall {fmt_pct(share(caught, failed_total))})",
-        f"Missed {fmt_int(missed)} students who failed ({fmt_pct(share(missed, failed_total))})",
-        f"{fmt_pct(precision)} of flagged students really failed (precision); "
-        f"about 1 in {flags_per_true_case} flags is a true case",
-        f"{fmt_int(false_alarms)} of {fmt_int(passed_total)} students who passed were flagged "
-        f"anyway (false alarm {fmt_pct(share(false_alarms, passed_total))})",
+        f"{fmt_int(caught)} of the {fmt_int(flagged_total)} flagged enrolments ended in Fail "
+        f"(precision {fmt_pct(precision)})",
+        f"Of the {fmt_int(passed_total)} enrolments that ended in Pass or Distinction, "
+        f"{fmt_int(false_alarms)} were flagged "
+        f"(false-positive rate {fmt_pct(share(false_alarms, passed_total))})",
     ]
     selected = s["selected_model"]
     threshold = s["models"][selected]["test"]["threshold"]
     blocks = [
         ("table", ("", "Flagged at risk", "Not flagged", "Total"), rows, "lrrr"),
-        ("note", f"Selected model: {MODEL_NAMES.get(selected, selected)}, "
-                 f"threshold {fmt_threshold(threshold)}."),
+        ("note", f"Counts are enrolments in the held-out labelled test set. Selected model: "
+                 f"{MODEL_NAMES.get(selected, selected)}, threshold {fmt_threshold(threshold)}."),
         ("subheading", "What this means"),
         ("bullets", meaning),
     ]
     w = s["test_withdrawn_flagged_by_selected_model"]
     if w:
-        blocks.append(("text", f"Later-withdrawn students flagged as at risk: "
+        # Descriptive only: withdrawals have no Pass/Fail label, so this is not
+        # part of the labelled evaluation above.
+        blocks.append(("note", f"Later withdrawals (descriptive only): the model flagged "
                                f"{fmt_int(w['flagged_as_fail'])} of {fmt_int(w['rows'])} "
-                               f"({fmt_pct(w['share_flagged'])}) - the model was not "
-                               f"trained on withdrawals."))
-    return {"title": "4. TEST SET CONFUSION MATRIX (selected model)", "blocks": blocks}
+                               f"test enrolments that later ended in withdrawal "
+                               f"({fmt_pct(w['share_flagged'])}). Withdrawals are excluded "
+                               f"from the labelled evaluation; {fmt_pct(w['share_flagged'])} "
+                               f"is the share flagged in that cohort."))
+    return {"title": "4. HELD-OUT TEST SET CONFUSION MATRIX (selected model)", "blocks": blocks}
 
 
 def readable_actual(actual):
@@ -242,7 +268,7 @@ def demo_section(s):
         ("Actual outcome", readable_actual(d["actual_outcome"])),
     ]
     return {
-        "title": "5. DEMO STUDENT (held-out test set)",
+        "title": "5. DEMO ENROLMENT (held-out test set)",
         "blocks": [
             ("table", ("Field", "Value"), rows, "ll"),
             ("note", "The demo ID replaces the real student ID; this student was never "

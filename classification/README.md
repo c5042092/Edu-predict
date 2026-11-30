@@ -42,9 +42,11 @@ CSVs or anything generated from them.
 .\.venv\Scripts\python.exe -m classification.pipeline
 ```
 
-This builds the features, splits by student, trains and selects a model,
-evaluates it once on the test set, and prints a demo prediction for one
-held-out student. It takes under a minute. It saves the following to
+This builds the features and splits the enrolments by student. It then
+trains three models, fixes their thresholds and selects one on the
+validation set, and evaluates all three once on the held-out test set.
+Finally it prints a demo prediction for one held-out enrolment. It takes
+under a minute. It saves the following to
 `classification\outputs\` (git-ignored):
 
 | File | Contents |
@@ -89,23 +91,32 @@ dropped.
 are kept with all features set to 0 (left join, then fill with 0).
 
 **Labels.** `Pass` and `Distinction` map to 0 (pass) and `Fail` maps to 1
-(fail). `Withdrawn` is not a binary label. Those rows are counted
-separately, and the report shows how many the model would have flagged.
+(fail). `Withdrawn` is not a binary label. Those enrolments are counted
+separately, and the report shows, as a descriptive note, how many of them
+the model would have flagged.
 
-> **Conditional evaluation.** Students who withdraw *after* the cutoff are
-> left out of training and of the pass/fail metrics. The metrics therefore
-> answer: *"among students who go on to complete the module, how well do we
-> separate fails from passes?"* In practice, at week 4 the university cannot
-> know who will later withdraw. A live system would also score those
-> students, so real-world precision would differ.
+> **Conditional evaluation.** Enrolments that end in withdrawal *after* the
+> cutoff are left out of training and of the pass/fail metrics. The metrics
+> therefore answer: *"among enrolments that go on to complete the module,
+> how well do we separate Fail from Pass or Distinction?"* In practice, at
+> week 4 the university cannot know who will later withdraw. A live system
+> would also score those enrolments, so real-world precision would differ.
 
 **Split.** The split is 60/20/20 train/validation/test by student, using
-`GroupShuffleSplit` grouped on `id_student`, seed 42. Every row of a
-student, withdrawn rows included, lands on one side. Preprocessing (log and
-scaling) is fitted inside each pipeline on training data only. Each model's
-alert threshold is the value that maximises fail-class F1 on validation.
-The model is chosen by validation average precision. The test set is used
-once, at the end.
+`GroupShuffleSplit` grouped on `id_student`, seed 42. Records are grouped
+by student, so the same student cannot appear in more than one split, and
+withdrawn enrolments follow their student. Predictions and metrics are
+calculated per enrolment. Preprocessing (log and scaling) is fitted inside
+each pipeline on training data only.
+
+**Evaluation order.** Each model's alert threshold is the value that
+maximises Fail-class F1 on the validation set. Logistic regression is the
+selected model and primary result because it had the highest validation
+average precision (AP). Only after the thresholds and the selection were
+fixed were all three models (baseline, logistic regression and random
+forest) evaluated once on the held-out test set. The random forest's
+slightly higher test AP is a comparison result and does not change the
+validation-based selection.
 
 **Models.** `DummyClassifier(prior)`; `LogisticRegression` on
 `log1p`-scaled features; `RandomForestClassifier(300 trees,
@@ -116,11 +127,11 @@ precision (AP) and the confusion matrix. AP for a random ranking equals the
 fail rate (about 0.31), which is what the dummy model scores.
 
 **What errors mean for a support team.**
-- *Missed failure* (actual fail, predicted pass): a student who needed help
+- *Missed failure* (ended in Fail, not flagged): a student who needed help
   gets no contact. Usually the costlier error, because the student may fail
   without intervention.
-- *False alert* (actual pass, predicted fail): an adviser spends time on a
-  student who would have passed. The student may find the contact
+- *False alert* (ended in Pass or Distinction, flagged): an adviser spends
+  time on a student who would have passed. The student may find the contact
   unnecessary or worrying. Too many of these erode trust in the alerts.
 - The threshold controls this trade-off. Lowering it catches more failures
   and raises more false alerts.

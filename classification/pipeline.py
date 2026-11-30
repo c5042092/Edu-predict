@@ -51,7 +51,7 @@ def split_fingerprint(splits):
 
 
 def withdrawn_flag_rate(pipeline, threshold, withdrawn):
-    """Share of later-withdrawn test students the model would have flagged."""
+    """Share of later-withdrawn test enrolments the model would have flagged."""
     if withdrawn.empty:
         return None
     flagged = fail_risk(pipeline, withdrawn) >= threshold
@@ -93,7 +93,9 @@ def run_pipeline(data_dir=DEFAULT_DATA_DIR, output_dir=DEFAULT_OUTPUT_DIR, seed=
     withdrawn = {name: withdrawn_rows(rows) for name, rows in all_splits.items()}
 
     best_name, results = train_and_select(splits, seed)
-    results = evaluate_on_test(results, splits["test"])  # test set used here only
+    # Thresholds and the selected model are now fixed. Only then are all three
+    # models evaluated on the held-out test set (the only use of the test set).
+    results = evaluate_on_test(results, splits["test"])
     best = results[best_name]
 
     summary = {

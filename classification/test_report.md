@@ -92,19 +92,23 @@ train∩validation = 0, train∩test = 0, validation∩test = 0.
 The dummy model gives every student the same score, so its best threshold
 flags everyone (recall 1.0).
 
-**Selected model:** logistic regression, chosen on validation AP. Its
-validation AP was 0.550 against 0.549 for the random forest, which is
-effectively a tie.
+**Selected model:** logistic regression, chosen on validation AP before
+any test evaluation. Its validation AP was 0.550 against 0.549 for the
+random forest, which is effectively a tie. All three models were then
+evaluated on the held-out test set. The random forest's slightly higher
+test AP (0.533 against 0.527) does not change the validation-based selection.
 
-**Test confusion matrix (logistic regression, threshold 0.450):**
+**Held-out test confusion matrix (logistic regression, threshold 0.450).**
+Counts are enrolments.
 
-| | Predicted pass | Predicted fail |
+| | Not flagged | Flagged at risk |
 |---|---:|---:|
-| **Actual pass** | 1,787 | 1,295 (false alerts) |
-| **Actual fail** | 407 (missed failures) | 990 |
+| **Ended in Pass or Distinction** | 1,787 | 1,295 (false alerts) |
+| **Ended in Fail** | 407 (missed failures) | 990 |
 
-Of the 1,014 test enrolments that later withdrew, 628 (61.9%) would have
-been flagged as at risk.
+Later withdrawals (descriptive only): the model flagged 628 of 1,014 test
+enrolments that later ended in withdrawal (61.9%). Withdrawals are
+excluded from the labelled evaluation.
 
 **Demo output** (shown as printed):
 
@@ -166,10 +170,39 @@ The terminal output was reorganised into five numbered sections built by
   new demo card shows engagement as one short line and keeps every line
   within 100 characters.
 
-## 7. Limitations
+## 7. Reporting wording corrections (2026-11-30)
 
-- Metrics are **conditional on completion**: students who withdrew after
-  the cutoff are excluded from training and from the pass/fail metrics.
+Wording only. The cutoff, features, labels, split, models, thresholds and
+selection logic are unchanged.
+
+- Prediction and evaluation counts are now described as enrolments.
+  "Students" is used only for unique-student counts.
+- The negative class is named "Pass or Distinction" in the confusion matrix
+  and its explanation. Later withdrawals are reported in a separate
+  descriptive note.
+- The evaluation order now matches the code (`train_and_select`, then
+  `evaluate_on_test` in `model.py`): thresholds and model selection are
+  fixed on validation, then all three models are evaluated on the test set.
+
+Results:
+
+- `python -m pytest classification/tests -v` (with `.venv` activated):
+  22 passed. Two tests were added for the withdrawal note and the
+  selection note.
+- `python -m classification.pipeline`: exit 0, nothing on stderr. Console
+  output is ASCII with a maximum line width of 99. `metrics.json` is
+  byte-identical to the original run, and the split fingerprint is still
+  `4fcca3186fd6c62b`.
+- The figures in the brief were checked against `metrics.json` and match:
+  4,479 test enrolments; 990 of 1,397 Fail flagged (70.9%); 1,295 of 3,082
+  Pass or Distinction flagged (42.0%); 990 of 2,285 flags ended in Fail
+  (43.3%); 628 of 1,014 later withdrawals flagged (61.9%).
+
+## 8. Limitations
+
+- Metrics are **conditional on completion**: enrolments that ended in
+  withdrawal after the cutoff are excluded from training and from the
+  pass/fail metrics.
 - The features are VLE engagement only. Demographics, prior attempts and
   assessment scores are not used. Assessment scores were left out because
   `studentAssessment.date_submitted` and the marking date are different

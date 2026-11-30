@@ -7,7 +7,7 @@ so no real data is needed.
 from classification.report import (
     MAX_WIDTH, build_sections, confusion_section, fmt_int, fmt_pct, fmt_threshold,
     format_table, markdown_table, readable_actual, render_console, render_markdown,
-    split_section,
+    selection_note, split_section,
 )
 
 
@@ -85,22 +85,46 @@ def test_split_total_row_and_fail_percentage():
 def test_confusion_matrix_totals_and_meaning():
     section = confusion_section(fake_summary())
     rows = table_rows(section)
-    assert rows[0] == ("Actually failed", "20", "5", "25")
-    assert rows[1] == ("Actually passed", "30", "50", "80")
+    assert rows[0] == ("Ended in Fail", "20", "5", "25")
+    assert rows[1] == ("Ended in Pass or Distinction", "30", "50", "80")
     assert rows[2] == ("Total", "50", "55", "105")
 
     bullets = next(content[0] for kind, *content in section["blocks"] if kind == "bullets")
-    assert bullets[0] == "Caught 20 of 25 students who failed (recall 80.0%)"
-    assert bullets[1] == "Missed 5 students who failed (20.0%)"
-    assert bullets[2].startswith("40.0% of flagged students really failed")
-    assert "1 in 2.5 flags" in bullets[2]
-    assert bullets[3] == "30 of 80 students who passed were flagged anyway (false alarm 37.5%)"
+    assert bullets == [
+        "Of the 25 enrolments that ended in Fail, 20 were flagged and 5 were missed "
+        "(recall 80.0%)",
+        "20 of the 50 flagged enrolments ended in Fail (precision 40.0%)",
+        "Of the 80 enrolments that ended in Pass or Distinction, 30 were flagged "
+        "(false-positive rate 37.5%)",
+    ]
+
+
+def test_withdrawals_are_a_separate_descriptive_note():
+    notes = [content[0] for kind, *content in confusion_section(fake_summary())["blocks"]
+             if kind == "note"]
+    assert notes[-1].startswith("Later withdrawals (descriptive only): the model flagged "
+                                "10 of 40 test enrolments that later ended in withdrawal "
+                                "(25.0%).")
 
 
 def test_selected_model_is_marked_only_in_validation():
     text = render_console(build_sections(fake_summary()))
     assert text.count("<- selected") == 1
     assert "Logistic regression" in text and "Baseline (flag everyone)" in text
+
+
+def test_selection_note_explains_a_higher_test_ap():
+    summary = fake_summary()
+    # Fake summary: logistic regression wins on test too, so no extra sentence.
+    assert "does not change" not in selection_note(summary)
+    # Give the baseline a higher test AP: the note must say it changes nothing.
+    summary["models"]["dummy_baseline"]["test"]["fail_average_precision"] = 0.9
+    note = selection_note(summary)
+    assert note.startswith("Alert thresholds and model selection were fixed on the "
+                           "validation set")
+    assert "Logistic regression is the selected model" in note
+    assert ("The baseline (flag everyone)'s slightly higher test AP is a comparison "
+            "result and does not change the validation-based selection.") in note
 
 
 def test_actual_outcome_wording():
@@ -110,9 +134,9 @@ def test_actual_outcome_wording():
 
 
 def test_console_output_is_ascii_and_within_width():
-    # The split-section note is over 100 characters, so this also checks wrapping.
+    # The setup-section note is over 100 characters, so this also checks wrapping.
     text = render_console(build_sections(fake_summary()))
-    assert "\n        students are not used as labels." in text
+    assert "\n        still registered on day 27." in text
     assert text.isascii()
     assert max(len(line) for line in text.splitlines()) <= MAX_WIDTH
     for number in ("1", "2", "3", "4", "5"):
