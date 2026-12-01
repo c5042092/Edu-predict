@@ -5,6 +5,7 @@ data/
 
 # --- Generated outputs (trained models, metrics, feature tables) ---
 classification/outputs/
+clustering/outputs/
 *.joblib
 
 # --- Python environment and caches ---
