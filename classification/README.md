@@ -90,6 +90,52 @@ dropped.
 **Zero-click students.** Eligible students with no VLE activity by day 27
 are kept with all features set to 0 (left join, then fill with 0).
 
+**From CSV files to the feature table (pandas).** The steps, with the
+function that does each one:
+
+1. **Read** (`data.py`, `read_oulad_csv`). `pd.read_csv` turns each file into
+   a DataFrame. Before that, the header row is checked for the required
+   columns. Afterwards `table.shape` is checked so that an empty file stops
+   with a clear message. `"?"` is read as a missing value.
+2. **Filter and join registrations** (`features.py`, `eligible_enrolments`).
+   `studentInfo` is joined to `studentRegistration` on `id_student`,
+   `code_module` and `code_presentation`. Rows not registered on day 27 are
+   then filtered out.
+3. **Weekly totals from `studentVle`** (`features.py`, `vle_features`).
+   - Each `studentVle` row is one student's clicks (`sum_click`) on one
+     resource on one day (`date`).
+   - Rows with `date <= 27` are kept, and each gets a week number,
+     `date // 7 + 1`.
+   - The rows are then grouped by the three enrolment keys, and `sum_click`
+     is added up per week.
+   - Negative dates (before the module starts) give week 0 or less, so they
+     never count towards weeks 1–4. They are counted in `pre_start_clicks`
+     instead.
+4. **Join features to enrolments** (`build_feature_table`). This is a left
+   join on the same three keys, so enrolments with no clicks are kept, and
+   their missing totals are filled with 0.
+
+Small synthetic example, one `studentVle` row:
+
+| id_student | code_module | code_presentation | id_site | date | sum_click |
+|---|---|---|---|---:|---:|
+| 1 | AAA | 2014J | 7 | 8 | 4 |
+
+Day 8 gives `8 // 7 + 1 = 2`, so this row adds **4 clicks to
+`clicks_week_2`** (and to `total_clicks`) for enrolment (1, AAA, 2014J). It
+also counts as 1 active day and 1 distinct resource. A row on day 27 would go
+to week 4, and a row on day 28 is ignored (after the cutoff).
+
+**Feature matrix (NumPy).** The model's input is `table[FEATURE_COLUMNS]`:
+- one row per module enrolment and one column per feature, always in the
+  order of `FEATURE_COLUMNS` (`total_clicks`, `active_days`, …,
+  `clicks_week_4`);
+- for the 27,528 eligible enrolments it has shape `(27528, 8)`; the training
+  part has shape `(13406, 8)`.
+
+The fitted model keeps this column order. `predict_proba` returns an array
+of shape `(rows, 2)`, and `[:, 1]` takes column 1, the probability of Fail.
+
 **Labels.** `Pass` and `Distinction` map to 0 (pass) and `Fail` maps to 1
 (fail). `Withdrawn` is not a binary label. Those enrolments are counted
 separately, and the report shows, as a descriptive note, how many of them

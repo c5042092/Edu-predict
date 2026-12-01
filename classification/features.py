@@ -66,22 +66,38 @@ def eligible_enrolments(info, registration, cutoff_day=CUTOFF_DAY):
 
 
 def vle_features(vle, cutoff_day=CUTOFF_DAY):
-    """Aggregate VLE clicks dated on or before the cutoff, per enrolment."""
+    """Turn studentVle rows (one row per student, resource and day) into one
+    row per enrolment with click totals up to the cutoff.
+
+    Example: a row dated day 8 with sum_click 4 gives week 8 // 7 + 1 = 2,
+    so it adds 4 clicks to clicks_week_2 (and to total_clicks) for that
+    enrolment.
+    """
+    # Step 1 - filter rows: keep only activity dated on or before day 27.
     early = vle[vle["date"] <= cutoff_day].copy()
-    # Week number for days 0-27: day 0-6 -> 1, 7-13 -> 2, and so on.
+
+    # Step 2 - add a week number. Days 0-6 -> week 1, 7-13 -> 2, 14-20 -> 3,
+    # 21-27 -> 4. Days before the start (negative dates) give week 0 or less,
+    # so they never count towards weeks 1-4; they go into pre_start_clicks.
     early["week"] = early["date"] // 7 + 1
 
+    # Step 3 - group the rows of each enrolment (student + module +
+    # presentation) and add up / count within each group.
     grouped = early.groupby(ENROLMENT_KEYS)
     features = pd.DataFrame({
-        "total_clicks": grouped["sum_click"].sum(),
-        "active_days": grouped["date"].nunique(),
-        "distinct_resources": grouped["id_site"].nunique(),
+        "total_clicks": grouped["sum_click"].sum(),          # all clicks up to day 27
+        "active_days": grouped["date"].nunique(),            # different days with a click
+        "distinct_resources": grouped["id_site"].nunique(),  # different resources used
         "pre_start_clicks": early[early["date"] < 0].groupby(ENROLMENT_KEYS)["sum_click"].sum(),
     })
+
+    # Step 4 - one column per teaching week. An enrolment with no clicks in a
+    # week gets an empty value here, which build_feature_table() turns into 0.
     for week in range(1, PREDICTION_WEEK + 1):
         in_week = early[early["week"] == week]
         features[f"clicks_week_{week}"] = in_week.groupby(ENROLMENT_KEYS)["sum_click"].sum()
 
+    # The three keys were the group labels (index); make them normal columns.
     return features.reset_index()
 
 

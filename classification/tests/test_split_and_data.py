@@ -64,6 +64,13 @@ def test_missing_column_gives_clear_message(tmp_path):
         read_oulad_csv(tmp_path, "studentInfo.csv")
 
 
+def test_file_with_header_but_no_rows_gives_clear_message(tmp_path):
+    (tmp_path / "studentInfo.csv").write_text(
+        "code_module,code_presentation,id_student,final_result\n")
+    with pytest.raises(OuladDataError, match="no data rows"):
+        read_oulad_csv(tmp_path, "studentInfo.csv")
+
+
 def test_question_mark_is_read_as_missing(tmp_path):
     (tmp_path / "studentRegistration.csv").write_text(
         "code_module,code_presentation,id_student,date_registration,date_unregistration\n"

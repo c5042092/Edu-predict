@@ -78,7 +78,14 @@ def candidate_models(seed=RANDOM_SEED):
 
 
 def fail_risk(pipeline, rows):
-    """Predicted probability of failing (the "risk score") for each row."""
+    """Predicted probability of failing (the "risk score") for each row.
+
+    rows[FEATURE_COLUMNS] is the feature matrix: one row per module
+    enrolment and one column per feature, always in FEATURE_COLUMNS order
+    (the order the model was fitted with). predict_proba returns a NumPy
+    array of shape (rows, 2); column 0 is P(pass) and column 1 is P(fail),
+    so [:, 1] takes the fail probability for every row.
+    """
     return pipeline.predict_proba(rows[FEATURE_COLUMNS])[:, 1]
 
 
