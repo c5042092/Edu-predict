@@ -88,6 +88,10 @@ def scale_features(inputs):
        distances, so without this the feature with the biggest numbers
        (clicks) would decide the clusters on its own.
 
+    inputs is the feature matrix: one row per module enrolment and one column
+    per feature, in CLUSTER_FEATURES order. The result is a NumPy array with
+    the same shape, e.g. (27528, 6) on the full data.
+
     Returns the fitted scaler (to reuse later) and the scaled values.
     """
     scaler = Pipeline([
@@ -198,8 +202,10 @@ def cluster_profiles(inputs, cluster_numbers, n_clusters):
     """
     profiles = []
     for number in range(1, n_clusters + 1):
+        # cluster_numbers == number is a True/False value for every row;
+        # using it inside [ ] keeps only the enrolments in this cluster.
         members = inputs[cluster_numbers == number]
-        medians = members.median()
+        medians = members.median()  # one median per feature column, in original units
         profiles.append({
             "cluster": number,
             "label": cluster_label(number, n_clusters),
@@ -215,10 +221,15 @@ def outcomes_by_cluster(final_results, cluster_numbers, n_clusters):
 
     final_result is NOT a clustering input. It is looked up only after the
     clusters are fixed, to describe how the groups' later outcomes differed.
+
+    Denominator: every share is out of ALL enrolments in that cluster,
+    including those that later withdrew, so the three shares add up to 1.
+    (results == "Fail").mean() is the number of True values divided by the
+    number of rows in the cluster.
     """
     rows = []
     for number in range(1, n_clusters + 1):
-        results = final_results[cluster_numbers == number]
+        results = final_results[cluster_numbers == number]  # this cluster's rows only
         rows.append({
             "cluster": number,
             "enrolments": int(len(results)),

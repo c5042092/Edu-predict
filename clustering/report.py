@@ -22,6 +22,8 @@ def setup_section(s):
         ("Eligible enrolments", fmt_int(s["eligible_enrolments"])),
         ("Unique students", fmt_int(s["unique_students"])),
         ("Enrolments clustered", fmt_int(s["clustered_enrolments"])),
+        ("Feature matrix", f"{fmt_int(s['clustered_enrolments'])} rows (enrolments) x "
+                           f"{len(s['features'])} columns (features)"),
         ("Features used", "active days, distinct resources, clicks in weeks 1-4"),
         ("Scaling", "log(1 + x), then standardised (mean 0, standard deviation 1)"),
         ("Method", f"K-means, 10 starts, random seed {s['seed']}"),
@@ -124,6 +126,9 @@ def outcome_section(s):
         "title": "4. LATER OUTCOMES BY CLUSTER (descriptive comparison only)",
         "blocks": [
             ("table", headers, rows, "llrrrr"),
+            ("note", "Each percentage is out of all enrolments in that cluster (the "
+                     "Enrolments column), including later withdrawals, so each row adds "
+                     "up to 100% (allowing for rounding)."),
             ("note", "Final results were recorded after day 27 and were looked up only "
                      "after the clusters were formed; they were not used to form them. "
                      "They describe the groups and do not show that low activity causes "

@@ -108,6 +108,30 @@ method. The same tables are saved as Markdown in
   results were looked up only after the clusters were formed and were never
   inputs. It shows how the groups' later results differed; it does not show
   that activity causes a result.
+- **Outcome denominator.** Each percentage is out of *all* enrolments in
+  that cluster (the Enrolments column), including those that later
+  withdrew, so each row adds up to 100% (allowing for rounding). For
+  example, 46.3% Fail in cluster 1 is 1,954 of its 4,217 enrolments.
+
+### How the tables are built (pandas and NumPy)
+
+1. **Feature table.** `classification.features.build_feature_table()`
+   reads the CSVs into pandas DataFrames, joins them on `id_student`,
+   `code_module` and `code_presentation`, and adds up `sum_click` per
+   teaching week. `classification/README.md` shows the steps, with a worked
+   example.
+2. **Feature matrix.** `usable_inputs()` selects the six clustering columns
+   (`table[CLUSTER_FEATURES]`). The result has one row per module enrolment
+   and one column per feature: 27,528 rows × 6 columns.
+3. **Scaling.** `scale_features()` returns a NumPy array of the same shape,
+   `(27528, 6)`, which is what K-means uses.
+4. **Grouping.** K-means gives every row a cluster number.
+   `cluster_numbers == 1` is True or False for each row, so
+   `inputs[cluster_numbers == 1]` keeps only cluster 1's enrolments.
+5. **Profiles.** `.median()` on those rows gives one median per feature,
+   in original units (days, resources, clicks).
+6. **Outcome rates.** For the same rows, `(results == "Fail").mean()` is
+   the number of Fail enrolments divided by all enrolments in the cluster.
 
 ## 5. Method in plain English
 

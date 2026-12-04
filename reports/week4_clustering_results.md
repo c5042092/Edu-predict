@@ -8,6 +8,7 @@
 | Eligible enrolments | 27,528 |
 | Unique students | 24,835 |
 | Enrolments clustered | 27,528 |
+| Feature matrix | 27,528 rows (enrolments) x 6 columns (features) |
 | Features used | active days, distinct resources, clicks in weeks 1-4 |
 | Scaling | log(1 + x), then standardised (mean 0, standard deviation 1) |
 | Method | K-means, 10 starts, random seed 42 |
@@ -48,6 +49,8 @@
 | 1 | Lowest | 4,217 | 31.3% | 46.3% | 22.4% |
 | 2 | Middle | 11,100 | 50.1% | 28.7% | 21.2% |
 | 3 | Highest | 12,211 | 69.6% | 15.5% | 14.9% |
+
+*Each percentage is out of all enrolments in that cluster (the Enrolments column), including later withdrawals, so each row adds up to 100% (allowing for rounding).*
 
 *Final results were recorded after day 27 and were looked up only after the clusters were formed; they were not used to form them. They describe the groups and do not show that low activity causes a result.*
 
