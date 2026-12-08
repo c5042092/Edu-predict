@@ -43,8 +43,38 @@ def load_student_info() -> pd.DataFrame:
     return info.drop(columns="final_result")
 
 
+def keep_enrolled_at_cutoff(info: pd.DataFrame) -> pd.DataFrame:
+    """Scope: students still enrolled at the end of week 4.
+
+    The model is used at day 28, so it is only meaningful for students who are
+    enrolled on that day. This drops students who had already unregistered by
+    day 28 (including those who left before the module started) and students
+    who had not registered yet by day 28.
+
+    date_unregistration is used here ONLY to define this population, which is
+    known by day 28. It must never be used as a feature: for students still
+    enrolled at day 28 it describes the future.
+    """
+    registration = pd.read_csv(
+        CLEANED_DIR / "studentRegistration.csv",
+        usecols=KEY + ["date_registration", "date_unregistration"],
+    )
+    left_by_cutoff = registration["date_unregistration"] <= CUTOFF_DAY
+    not_yet_registered = registration["date_registration"] > CUTOFF_DAY
+    excluded = registration.loc[left_by_cutoff | not_yet_registered, KEY]
+
+    kept = info.merge(excluded, on=KEY, how="left", indicator=True)
+    kept = kept[kept["_merge"] == "left_only"].drop(columns="_merge")
+    print(
+        f"Population: kept {len(kept):,} of {len(info):,} rows "
+        f"(dropped {left_by_cutoff.sum():,} unregistered by day {CUTOFF_DAY}, "
+        f"{not_yet_registered.sum():,} registered after day {CUTOFF_DAY})"
+    )
+    return kept.reset_index(drop=True)
+
+
 def load_registration() -> pd.DataFrame:
-    """Registration date only. date_unregistration is left out: it is future information."""
+    """Registration date only. date_unregistration is never a feature: it is future information."""
     return pd.read_csv(
         CLEANED_DIR / "studentRegistration.csv",
         usecols=KEY + ["date_registration"],
@@ -146,7 +176,7 @@ def build_assessment_features(students: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_features() -> pd.DataFrame:
-    info = load_student_info()
+    info = keep_enrolled_at_cutoff(load_student_info())
     table = info.merge(load_registration(), on=KEY, how="left", validate="one_to_one")
     table = table.merge(load_vle_features(), on=KEY, how="left", validate="one_to_one")
     table = table.merge(build_assessment_features(info), on=KEY, how="left", validate="one_to_one")
@@ -161,7 +191,6 @@ def build_features() -> pd.DataFrame:
     table["n_assess_due"] = table["n_assess_due"].fillna(0).astype(int)
     table["assess_n_submitted"] = table["assess_n_submitted"].fillna(0).astype(int)
     table["assess_n_missed"] = table["n_assess_due"] - table["assess_n_submitted"]
-    table["no_assess_due"] = (table["n_assess_due"] == 0).astype(int)
 
     first_cols = KEY + ["at_risk"]
     return table[first_cols + [col for col in table.columns if col not in first_cols]]

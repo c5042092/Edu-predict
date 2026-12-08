@@ -55,6 +55,22 @@ Details and reasoning are in `notebooks/01-data-inspection.ipynb`.
 
 Missing values are otherwise left as they are.
 
+## Classification
+
+### Who the model is for
+
+The model is used at the end of week 4 (day 28), so it only covers **students still
+enrolled at the end of week 4**. `src/features/build_features.py` removes:
+
+| Removed | Rows |
+|---|---|
+| Unregistered on or before day 28 (2,678 of them before the module started) | 5,055 |
+| Registered after day 28 | 16 |
+| **Kept** | **27,522 of 32,593** |
+
+`date_unregistration` is used only to define this population, which is known on
+day 28. It is never used as a feature.
+
 ## Current status
 
 - [x] Download data
