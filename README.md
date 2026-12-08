@@ -190,8 +190,9 @@ To reproduce the exact test set, use the same split as the notebook:
   `clean_data.py` so everyone works from the same data. If you find something
   else that needs cleaning, add it there and document it in the inspection notebook.
 - The prediction target is `final_result` in `studentInfo`
-  (Pass, Fail, Withdrawn, Distinction). How to turn it into a fail / not-fail
-  label has not been decided yet.
+  (Pass, Fail, Withdrawn, Distinction). The label is decided: `at_risk = 1` for
+  Fail or Withdrawn, `0` for Pass or Distinction. The scope is students still
+  enrolled at day 28. Details are in the Classification section.
 - A student can appear in more than one module. Each row in `studentInfo` is
   identified by `id_student` + `code_module` + `code_presentation`.
 
