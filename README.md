@@ -35,12 +35,17 @@ The data is not stored in Git. Everyone recreates it with the two commands above
 data/
   raw/          original OULAD CSVs (from download.py)
   cleaned/      cleaned CSVs (from clean_data.py) – use these for all analysis
+  features/     week-4 feature table (from build_features.py)
+models/         saved models (from 05-classification.ipynb)
 notebooks/
   01-data-inspection.ipynb   how the data was inspected and why it was cleaned
+  05-classification.ipynb    week-4 at-risk classifier
 src/
   data/
     download.py
     clean_data.py
+  features/
+    build_features.py
 requirements.txt
 ```
 
@@ -55,14 +60,128 @@ Details and reasoning are in `notebooks/01-data-inspection.ipynb`.
 
 Missing values are otherwise left as they are.
 
+## Classification
+
+### What is predicted, and when
+
+At the **end of week 4** of a module (day 28), the model predicts whether a student is
+**at risk**:
+
+| `final_result` | `at_risk` |
+|---|---|
+| Fail, Withdrawn | 1 |
+| Pass, Distinction | 0 |
+
+This mapping is defined once, as `AT_RISK_MAP` at the top of
+`src/features/build_features.py`.
+
+### Week-4 cutoff (no leakage)
+
+Only information available by day 28 is used, so the model can be applied at that point
+without seeing the future:
+
+- VLE activity: only days up to 28.
+- Assessments: only those due by day 28. Anything submitted after day 28 counts as not
+  submitted.
+- `date_unregistration` is never a feature.
+
+### Who the model is for
+
+The model is used at the end of week 4 (day 28), so it only covers **students still
+enrolled at the end of week 4**. `src/features/build_features.py` removes:
+
+| Removed | Rows |
+|---|---|
+| Unregistered on or before day 28 (2,678 of them before the module started) | 5,055 |
+| Registered after day 28 | 16 |
+| **Kept** | **27,522 of 32,593** |
+
+`date_unregistration` is used only to define this population, which is known on
+day 28. It is never used as a feature.
+
+After this filter, 44.1% of rows are at risk (12,143 of 27,522).
+
+### Features
+
+One row per `id_student` + `code_module` + `code_presentation`.
+
+| Source table | Features |
+|---|---|
+| `studentInfo` | `code_module`, `gender`, `region`, `highest_education`, `imd_band`, `age_band`, `disability`, `num_of_prev_attempts`, `studied_credits` |
+| `studentRegistration` | `date_registration` (days before or after the module start) |
+| `studentVle` (days ≤ 28) | total clicks, active days, clicks before the module start, clicks in weeks 1–4 (week 4 = days 21–28), trend (week 4 minus week 1) |
+| `assessments` + `studentAssessment` (due ≤ 28) | assessments due, submitted, missed, mean score, mean days late |
+
+A student with no VLE record by day 28 gets 0 clicks, because no record means no
+activity. Mean score and days late stay missing for students who submitted nothing;
+the model pipeline fills them and adds a "was missing" indicator.
+
+Modules EEE and GGG have no assessment due by day 28, so their assessment features
+are 0 or missing.
+
+### How to run
+
+```bash
+python src/features/build_features.py   # writes data/features/classification_features.csv
+```
+
+Then run `notebooks/05-classification.ipynb`.
+
+### Models and evaluation
+
+- **Models:** logistic regression (baseline), random forest and histogram gradient
+  boosting. All use `class_weight="balanced"`. Preprocessing (one-hot encoding, median
+  imputation, scaling for logistic regression) sits inside a scikit-learn `Pipeline`.
+- **Tuning:** a small grid per model, 5-fold `GroupKFold` on `id_student`, selected by
+  ROC-AUC.
+- **Main split:** `GroupShuffleSplit` on `id_student`, 80/20, `random_state=42`, so no
+  student is in both train and test.
+- **Temporal check:** train on the 2013 presentations, test on 2014J.
+- **Main metric:** recall for at-risk students, because missing a struggling student
+  costs more than a false alarm.
+
+| Test set | Model | Recall (at risk) | Precision (at risk) | F1 | ROC-AUC |
+|---|---|---|---|---|---|
+| Main (20% of students) | Logistic regression | 0.673 | 0.680 | 0.677 | 0.778 |
+| | Random forest | 0.662 | 0.704 | 0.682 | 0.793 |
+| | **Gradient boosting** | **0.684** | **0.698** | **0.691** | **0.798** |
+| Temporal (2013 → 2014J) | Logistic regression | 0.596 | 0.621 | 0.608 | 0.721 |
+| | Random forest | 0.664 | 0.610 | 0.636 | 0.756 |
+| | Gradient boosting | 0.654 | 0.606 | 0.629 | 0.737 |
+
+Gradient boosting is the best model by cross-validated recall (0.656). At week 4 it
+catches about two in three students who go on to fail or withdraw. Scores drop on the
+temporal check, partly because module CCC first ran in 2014, so 22% of the 2014J rows
+come from a module the 2013 model never saw.
+
+### Saved model (for the XAI part)
+
+The notebook saves the best model to `models/best_classifier.joblib`. The `models/` folder
+is not in Git, so run the notebook to create it. The file holds the whole pipeline
+(preprocessing + model), trained on the main training split, so it takes the raw feature
+columns directly:
+
+```python
+import joblib
+import pandas as pd
+
+model = joblib.load("models/best_classifier.joblib")
+features = pd.read_csv("data/features/classification_features.csv")
+X = features[model.feature_names_in_]
+risk = model.predict_proba(X)[:, 1]   # probability of being at risk
+```
+
+To reproduce the exact test set, use the same split as the notebook:
+`GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)` grouped on `id_student`.
+
 ## Current status
 
 - [x] Download data
 - [x] Inspect and clean data
 - [ ] Exploratory data analysis
 - [ ] Clustering
-- [ ] Feature engineering
-- [ ] Classification
+- [x] Feature engineering
+- [x] Classification
 - [ ] Explainable AI
 
 ## Picking up from here
@@ -71,8 +190,9 @@ Missing values are otherwise left as they are.
   `clean_data.py` so everyone works from the same data. If you find something
   else that needs cleaning, add it there and document it in the inspection notebook.
 - The prediction target is `final_result` in `studentInfo`
-  (Pass, Fail, Withdrawn, Distinction). How to turn it into a fail / not-fail
-  label has not been decided yet.
+  (Pass, Fail, Withdrawn, Distinction). The label is decided: `at_risk = 1` for
+  Fail or Withdrawn, `0` for Pass or Distinction. The scope is students still
+  enrolled at day 28. Details are in the Classification section.
 - A student can appear in more than one module. Each row in `studentInfo` is
   identified by `id_student` + `code_module` + `code_presentation`.
 
