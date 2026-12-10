@@ -53,7 +53,7 @@ FRIENDLY_NAMES = {
 def load_model():
     """Load the saved pipeline (preprocessing + classifier). Cached, so it is read only once."""
     if not MODEL_FILE.exists():
-        raise FileNotFoundError(f"{MODEL_FILE} not found. Run notebooks/05-classification.ipynb first.")
+        raise FileNotFoundError(f"{MODEL_FILE} not found. Run notebooks/03-classification.ipynb first.")
     return joblib.load(MODEL_FILE)
 
 
@@ -68,7 +68,7 @@ def load_model_and_data():
     table = pd.read_csv(FEATURES_FILE)
     X, y = table[list(pipeline.feature_names_in_)], table[TARGET]
 
-    # Same settings as 05-classification.ipynb. Any other split would put students the
+    # Same settings as 03-classification.ipynb. Any other split would put students the
     # model was trained on into our test set.
     splitter = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=RANDOM_STATE)
     train_idx, test_idx = next(splitter.split(X, y, groups=table["id_student"]))

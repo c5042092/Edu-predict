@@ -8,7 +8,8 @@ The project applies three ML concepts:
 
 1. **Classification** – predict whether a student will fail
 2. **Clustering** – group students by early engagement
-3. **Explainable AI (XAI)** – explain why the model flags a student
+3. **Explainable AI (XAI)** – explain why the model flags a student, and what
+   defines each cluster
 
 ## Setup
 
@@ -37,14 +38,15 @@ data/
   cleaned/      cleaned CSVs (from clean_data.py) – use these for all analysis
   features/     week-4 feature table (from build_features.py) and cluster labels
                 (from 02-clustering.ipynb)
-models/         saved models (from 05-classification.ipynb)
+models/         saved models (from 03-classification.ipynb)
 notebooks/
   01-data-inspection.ipynb   how the data was inspected and why it was cleaned
   02-clustering.ipynb        groups of students by early engagement
-  05-classification.ipynb    week-4 at-risk classifier
-  06-explainability.ipynb    why the classifier flags a student
+  03-classification.ipynb    week-4 at-risk classifier
+  04-explainability.ipynb    why the classifier flags a student
+  05-cluster-explainability.ipynb   what defines each cluster, and the classifier per cluster
 reports/
-  figures/xai/  charts (from 06-explainability.ipynb)
+  figures/xai/  charts (from notebooks 04 and 05)
 src/
   data/
     download.py
@@ -55,8 +57,10 @@ src/
     explain.py
     counterfactuals.py
     fairness.py
+    clusters.py
 tests/
   test_xai.py
+  test_xai_clusters.py
 requirements.txt
 ```
 
@@ -172,7 +176,7 @@ are 0 or missing.
 python src/features/build_features.py   # writes data/features/classification_features.csv
 ```
 
-Then run `notebooks/05-classification.ipynb`.
+Then run `notebooks/03-classification.ipynb`.
 
 ### Models and evaluation
 
@@ -226,13 +230,14 @@ To reproduce the exact test set, use the same split as the notebook:
 ### What it does
 
 Explains the saved classifier on the main test set, so a tutor can see why a student was
-flagged.
+flagged. It also explains the clusters (see Explaining the clusters below).
 
 | File in `src/xai/` | What it does |
 |---|---|
 | `explain.py` | SHAP values per original feature, permutation importance, and a plain-English explanation card for one student |
 | `counterfactuals.py` | Uses DiCE to find what would have to be different for a student not to be flagged |
 | `fairness.py` | Recall, precision and selection rate by gender, age, disability and deprivation band |
+| `clusters.py` | What defines each cluster, why a student is in it, and how the classifier performs per cluster |
 
 Counterfactuals only change behaviour (VLE activity and assessments), never background.
 Totals are recalculated so they always add up, and any result that is still impossible is
@@ -240,11 +245,12 @@ flagged.
 
 ### How to run
 
-Build the features and the saved model first (see Classification). Then run
-`notebooks/06-explainability.ipynb`, and the tests from the project root:
+Build the features, the clusters and the saved model first (see Clustering and
+Classification). Then run `notebooks/04-explainability.ipynb` and
+`notebooks/05-cluster-explainability.ipynb`, and the tests from the project root:
 
 ```bash
-python -m pytest tests/test_xai.py
+python -m pytest tests
 ```
 
 To explain one student:
@@ -258,7 +264,7 @@ print(explanation_card(X_test.iloc[0]))
 
 ### Outputs and main findings
 
-The notebook saves its charts to `reports/figures/xai/`.
+The notebooks save their charts to `reports/figures/xai/`.
 
 - **Top features (SHAP):** assessments missed, mean score, module, highest previous
   qualification, VLE clicks in week 4.
@@ -266,6 +272,38 @@ The notebook saves its charts to `reports/figures/xai/`.
   from less deprived areas, so at-risk students in these groups are more likely to be missed.
 - **Limits:** SHAP explains the model, not real-world causes. Counterfactuals are suggestions
   for a tutor, not guarantees.
+
+### Explaining the clusters
+
+`02-clustering.ipynb` saves the cluster labels but not the K-means model, so `clusters.py`
+fits it again with the same settings and stops if any student gets a different cluster.
+
+- **What defines a cluster:** overall activity. All five features matter about equally:
+  shuffling any one of them moves 16–18% of students to another cluster.
+- **Simple rules:** 4 active days or fewer is cluster 1, 5 to 14 is cluster 2, and 15 or more
+  is cluster 3 (cluster 2 if there were 27 clicks or fewer in week 2). These rules agree with
+  K-means for 84% of unseen students.
+- **One student:** `cluster_card` lists the reasons for a student's cluster. They come from an
+  exact split of the K-means distances. About 10% of students are borderline.
+
+The classifier works very differently in each cluster (main test set):
+
+| Cluster | Students | At risk | Recall | Precision | At-risk students missed |
+|---|---|---|---|---|---|
+| 1 (almost none) | 1,099 | 69% | 0.888 | 0.768 | 85 |
+| 2 (moderate) | 2,068 | 48% | 0.713 | 0.672 | 287 |
+| 3 (high) | 2,345 | 29% | 0.415 | 0.624 | 404 |
+
+More than half of the at-risk students it misses are highly active. They look fine at week 4
+(median score 80, nothing missed), so an active student who is not flagged may still need a
+later check.
+
+```python
+from src.xai.clusters import cluster_card, load_clusters
+
+model, table = load_clusters()
+print(cluster_card(model, table.iloc[0]))
+```
 
 ## Current status
 
@@ -288,7 +326,7 @@ The notebook saves its charts to `reports/figures/xai/`.
 - A student can appear in more than one module. Each row in `studentInfo` is
   identified by `id_student` + `code_module` + `code_presentation`.
 - Clustering saves each student's cluster to `data/features/clusters.csv`, keyed by
-  `id_student`, `code_module` and `code_presentation`. The XAI work can use it to
+  `id_student`, `code_module` and `code_presentation`. `05-cluster-explainability.ipynb` uses it to
   compare explanations across the three engagement groups.
 
 ## Team conventions
