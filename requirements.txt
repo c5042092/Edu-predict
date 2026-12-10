@@ -3,3 +3,8 @@ pandas==3.1.2
 joblib==1.6.0
 matplotlib==3.11.2
 scikit-learn==1.9.1
+dice-ml==0.12
+fairlearn==0.15.0
+numpy==2.5.5
+pytest==9.2.0
+shap==0.54.1

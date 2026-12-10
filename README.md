@@ -42,12 +42,21 @@ notebooks/
   01-data-inspection.ipynb   how the data was inspected and why it was cleaned
   02-clustering.ipynb        groups of students by early engagement
   05-classification.ipynb    week-4 at-risk classifier
+  06-explainability.ipynb    why the classifier flags a student
+reports/
+  figures/xai/  charts (from 06-explainability.ipynb)
 src/
   data/
     download.py
     clean_data.py
   features/
     build_features.py
+  xai/
+    explain.py
+    counterfactuals.py
+    fairness.py
+tests/
+  test_xai.py
 requirements.txt
 ```
 
@@ -212,6 +221,52 @@ risk = model.predict_proba(X)[:, 1]   # probability of being at risk
 To reproduce the exact test set, use the same split as the notebook:
 `GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)` grouped on `id_student`.
 
+## Explainable AI
+
+### What it does
+
+Explains the saved classifier on the main test set, so a tutor can see why a student was
+flagged.
+
+| File in `src/xai/` | What it does |
+|---|---|
+| `explain.py` | SHAP values per original feature, permutation importance, and a plain-English explanation card for one student |
+| `counterfactuals.py` | Uses DiCE to find what would have to be different for a student not to be flagged |
+| `fairness.py` | Recall, precision and selection rate by gender, age, disability and deprivation band |
+
+Counterfactuals only change behaviour (VLE activity and assessments), never background.
+Totals are recalculated so they always add up, and any result that is still impossible is
+flagged.
+
+### How to run
+
+Build the features and the saved model first (see Classification). Then run
+`notebooks/06-explainability.ipynb`, and the tests from the project root:
+
+```bash
+python -m pytest tests/test_xai.py
+```
+
+To explain one student:
+
+```python
+from src.xai.explain import explanation_card, load_model_and_data
+
+pipeline, X_train, X_test, y_train, y_test = load_model_and_data()
+print(explanation_card(X_test.iloc[0]))
+```
+
+### Outputs and main findings
+
+The notebook saves its charts to `reports/figures/xai/`.
+
+- **Top features (SHAP):** assessments missed, mean score, module, highest previous
+  qualification, VLE clicks in week 4.
+- **Fairness:** recall is lower for women (0.640) than men (0.717), and lower for students
+  from less deprived areas, so at-risk students in these groups are more likely to be missed.
+- **Limits:** SHAP explains the model, not real-world causes. Counterfactuals are suggestions
+  for a tutor, not guarantees.
+
 ## Current status
 
 - [x] Download data
@@ -219,7 +274,7 @@ To reproduce the exact test set, use the same split as the notebook:
 - [x] Feature engineering
 - [x] Clustering
 - [x] Classification
-- [ ] Explainable AI
+- [x] Explainable AI
 
 ## Picking up from here
 
