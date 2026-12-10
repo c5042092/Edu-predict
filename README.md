@@ -7,7 +7,7 @@ using the Open University Learning Analytics Dataset (OULAD).
 The project applies three ML concepts:
 
 1. **Classification** – predict whether a student will fail
-2. **Clustering** – group students by behaviour
+2. **Clustering** – group students by early engagement
 3. **Explainable AI (XAI)** – explain why the model flags a student
 
 ## Setup
@@ -35,10 +35,12 @@ The data is not stored in Git. Everyone recreates it with the two commands above
 data/
   raw/          original OULAD CSVs (from download.py)
   cleaned/      cleaned CSVs (from clean_data.py) – use these for all analysis
-  features/     week-4 feature table (from build_features.py)
+  features/     week-4 feature table (from build_features.py) and cluster labels
+                (from 02-clustering.ipynb)
 models/         saved models (from 05-classification.ipynb)
 notebooks/
   01-data-inspection.ipynb   how the data was inspected and why it was cleaned
+  02-clustering.ipynb        groups of students by early engagement
   05-classification.ipynb    week-4 at-risk classifier
 src/
   data/
@@ -59,6 +61,42 @@ Details and reasoning are in `notebooks/01-data-inspection.ipynb`.
 | `studentInfo.imd_band` | Label `10-20` renamed to `10-20%` |
 
 Missing values are otherwise left as they are.
+
+## Clustering
+
+### What is grouped
+
+Students are grouped by their activity on the online learning platform (VLE) up to
+day 28, using the same feature table and the same 27,522 students as the
+classification model. The outcome (`at_risk`) is not used to form the groups.
+
+### Features and method
+
+- **Features:** `vle_active_days` and `vle_clicks_week1` to `vle_clicks_week4`.
+- **Scaling:** log(1 + x), then standardised, so a few very active students do not
+  dominate and days and clicks count equally.
+- **Method:** K-means with 10 starts and `random_state=42`. Clusters are numbered from
+  least to most active.
+- **Number of clusters:** 2 to 6 were compared on inertia, silhouette score and cluster
+  size. Three were chosen because they separate a middle group that two clusters miss,
+  while more clusters add little.
+
+### Results
+
+| Cluster | Activity | Students | Active days (median) | Weekly clicks (median) | At risk |
+|---|---|---|---|---|---|
+| 1 | Almost none | 5,321 (19%) | 3 | 0 | 66% |
+| 2 | Moderate | 10,726 (39%) | 10 | about 15–30 | 49% |
+| 3 | High | 11,475 (42%) | 23 | about 90–110 | 30% |
+
+The at-risk share falls as early activity rises, against 44% overall. The groups overlap
+at the edges (silhouette about 0.31), as expected for behaviour that varies gradually.
+
+### How to run
+
+Build the feature table first (see Classification), then run
+`notebooks/02-clustering.ipynb`. It saves each student's cluster to
+`data/features/clusters.csv`.
 
 ## Classification
 
@@ -178,9 +216,8 @@ To reproduce the exact test set, use the same split as the notebook:
 
 - [x] Download data
 - [x] Inspect and clean data
-- [ ] Exploratory data analysis
-- [ ] Clustering
 - [x] Feature engineering
+- [x] Clustering
 - [x] Classification
 - [ ] Explainable AI
 
@@ -195,11 +232,14 @@ To reproduce the exact test set, use the same split as the notebook:
   enrolled at day 28. Details are in the Classification section.
 - A student can appear in more than one module. Each row in `studentInfo` is
   identified by `id_student` + `code_module` + `code_presentation`.
+- Clustering saves each student's cluster to `data/features/clusters.csv`, keyed by
+  `id_student`, `code_module` and `code_presentation`. The XAI work can use it to
+  compare explanations across the three engagement groups.
 
 ## Team conventions
 
 - Work on a feature branch and open a pull request into `main`.
-- Number notebooks in reading order: `02-eda.ipynb`, `03-clustering.ipynb`, …
+- Number notebooks in reading order: `01-data-inspection.ipynb`, `02-clustering.ipynb`, …
 - Add a package to `requirements.txt` in the same pull request as the code that
   first imports it. Don't use `pip freeze`, because the team uses different
   operating systems.
