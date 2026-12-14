@@ -1,5 +1,5 @@
 
-# Predicting Student Failure with OULAD
+# Predicting Students at Risk of Failure with OULAD
 
 Machine learning project to predict which students are likely to fail a module,
 using the Open University Learning Analytics Dataset (OULAD).
